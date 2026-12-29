@@ -6,18 +6,50 @@ import {
   RiMailLine,
   RiUserLine,
 } from "@remixicon/react";
+import { useNavigate } from "react-router-dom";
+import { createAccount } from "../lib/api";
 import logo from "../assets/virtualpredlogo.png";
 
 export default function SignUp() {
+  const navigate = useNavigate();
   const [visible, setVisible] = useState(false);
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
+  const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
   const mismatch = confirm.length > 0 && password !== confirm;
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (password !== confirm) return;
-    // Connect to your signup handler here.
+    setError("");
+
+    if (password !== confirm) {
+      setError("Passwords do not match.");
+      return;
+    }
+
+    const formData = new FormData(event.currentTarget);
+
+    setSubmitting(true);
+
+    try {
+      await createAccount({
+        fullName: String(formData.get("fullName") ?? ""),
+        email: String(formData.get("email") ?? ""),
+        phone: String(formData.get("phone") ?? ""),
+        password,
+      });
+
+      navigate("/dashboard");
+    } catch (submitError) {
+      setError(
+        submitError instanceof Error
+          ? submitError.message
+          : "Account creation failed. Please try again.",
+      );
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
@@ -93,11 +125,18 @@ export default function SignUp() {
               </button>
             </div>
 
+            {error && (
+              <p role="alert" className="rounded-lg bg-red/10 px-3 py-2 text-sm text-red">
+                {error}
+              </p>
+            )}
+
             <button
               type="submit"
+              disabled={submitting || mismatch}
               className="h-12 w-full rounded-full bg-red text-sm font-extrabold text-white shadow-lg shadow-red/25 transition hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red [@media(max-height:640px)]:h-10"
             >
-              Create account →
+              {submitting ? "Creating account…" : "Create account →"}
             </button>
             <p className="text-center text-sm text-muted">
               Free to join. Already a member?{" "}

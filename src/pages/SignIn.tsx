@@ -5,14 +5,39 @@ import {
   RiLockLine,
   RiMailLine,
 } from "@remixicon/react";
+import { useNavigate } from "react-router-dom";
+import { signIn } from "../lib/api";
 import logo from "../assets/virtualpredlogo.png";
 
 export default function SignIn() {
+  const navigate = useNavigate();
   const [visible, setVisible] = useState(false);
+  const [error, setError] = useState("");
+  const [submitting, setSubmitting] = useState(false);
 
-  function handleSubmit(event: FormEvent<HTMLFormElement>) {
+  async function handleSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    // Connect to your sign-in handler here.
+    setError("");
+
+    const formData = new FormData(event.currentTarget);
+    setSubmitting(true);
+
+    try {
+      await signIn({
+        email: String(formData.get("email") ?? ""),
+        password: String(formData.get("password") ?? ""),
+      });
+
+      navigate("/dashboard");
+    } catch (submitError) {
+      setError(
+        submitError instanceof Error
+          ? submitError.message
+          : "Sign in failed. Please try again.",
+      );
+    } finally {
+      setSubmitting(false);
+    }
   }
 
   return (
@@ -134,11 +159,18 @@ export default function SignIn() {
               </a>
             </div>
 
+            {error && (
+              <p role="alert" className="rounded-lg bg-red/10 px-3 py-2 text-sm text-red">
+                {error}
+              </p>
+            )}
+
             <button
               type="submit"
+              disabled={submitting}
               className="h-12 w-full rounded-full bg-red text-sm font-extrabold text-white shadow-lg shadow-red/25 transition hover:brightness-110 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red [@media(max-height:640px)]:h-10"
             >
-              Sign in →
+              {submitting ? "Signing in…" : "Sign in →"}
             </button>
 
             <p className="text-center text-sm text-muted">
