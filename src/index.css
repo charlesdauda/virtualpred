@@ -1,0 +1,77 @@
+@import url("https://fonts.googleapis.com/css2?family=Mona+Sans:wdth,wght@75..125,400..900&display=swap");
+@import "tailwindcss";
+
+:root {
+  --bg: #050806;
+  --surface: #0b120d;
+  --surface-raised: #111a13;
+  --line: #1d3522;
+  --red: #ed1235;
+  --green: #4bc45d;
+  --text: #f5f7f2;
+  --muted: #a0aea1;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-surface-raised: var(--surface-raised);
+  --color-line: var(--line);
+  --color-red: var(--red);
+  --color-green: var(--green);
+  --color-text: var(--text);
+  --color-muted: var(--muted);
+  --font-sans: "Mona Sans", system-ui, sans-serif;
+
+  --animate-ticker: ticker 34s linear infinite;
+
+  @keyframes ticker {
+    to {
+      transform: translateX(-50%);
+    }
+  }
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  @apply bg-bg text-text font-sans antialiased;
+  margin: 0;
+}
+
+::selection {
+  background: var(--green);
+  color: var(--bg);
+}
+
+.wide {
+  font-stretch: 118%;
+}
+
+.section-wrap {
+  @apply mx-auto max-w-7xl px-5 sm:px-8 lg:px-10;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+.how-works-swiper .swiper-pagination-bullet {
+  background: var(--muted);
+  opacity: 0.45;
+}
+
+.how-works-swiper .swiper-pagination-bullet-active {
+  background: var(--green);
+  opacity: 1;
+}
+
+@media (max-width: 639px) {
+  .how-works-swiper .swiper-pagination {
+    display: none;
+  }
+}
