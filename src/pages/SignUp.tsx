@@ -101,7 +101,7 @@ export default function SignUp() {
             </button>
             <p className="text-center text-sm text-muted">
               Free to join. Already a member?{" "}
-              <a href="/login" className="font-bold text-green hover:underline">
+              <a href="/signin" className="font-bold text-green hover:underline">
                 Sign in
               </a>
             </p>
