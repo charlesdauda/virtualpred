@@ -7,14 +7,18 @@ export async function authenticate(request, response, next) {
   const token = request.cookies?.[ACCESS_COOKIE];
 
   if (!token) {
-    return response.status(401).json({ error: "Please sign in." });
+    return response.status(401).json({
+      error: "Please sign in.",
+    });
   }
 
   try {
     const payload = verifyAccessToken(token);
 
     if (payload.type !== "access" || typeof payload.sub !== "string") {
-      return response.status(401).json({ error: "Invalid session." });
+      return response.status(401).json({
+        error: "Invalid session.",
+      });
     }
 
     const [user] = await db
@@ -23,6 +27,8 @@ export async function authenticate(request, response, next) {
         fullName: users.fullName,
         email: users.email,
         phone: users.phone,
+        creditBalance: users.creditBalance,
+        unlimitedUntil: users.unlimitedUntil,
         createdAt: users.createdAt,
       })
       .from(users)
@@ -30,14 +36,16 @@ export async function authenticate(request, response, next) {
       .limit(1);
 
     if (!user) {
-      return response.status(401).json({ error: "Invalid session." });
+      return response.status(401).json({
+        error: "Invalid session.",
+      });
     }
 
     request.user = user;
     return next();
   } catch {
-    return response
-      .status(401)
-      .json({ error: "Session expired. Please sign in again." });
+    return response.status(401).json({
+      error: "Session expired. Please sign in again.",
+    });
   }
 }

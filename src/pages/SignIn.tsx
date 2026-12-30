@@ -5,7 +5,7 @@ import {
   RiLockLine,
   RiMailLine,
 } from "@remixicon/react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { signIn } from "../lib/api";
 import logo from "../assets/virtualpredlogo.png";
 
@@ -151,12 +151,12 @@ export default function SignIn() {
                 />
                 Remember me
               </label>
-              <a
-                href="mailto:hello@virtualpred.com?subject=Password%20reset%20request"
+              <Link
+                to="/forgot-password"
                 className="font-semibold text-green transition hover:text-text"
               >
                 Forgot password?
-              </a>
+              </Link>
             </div>
 
             {error && (

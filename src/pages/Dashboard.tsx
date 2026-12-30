@@ -18,6 +18,8 @@ type User = {
   fullName: string;
   email: string;
   phone: string;
+  creditBalance: number;
+  unlimitedUntil: string | null;
 };
 
 export default function Dashboard() {
@@ -57,6 +59,9 @@ export default function Dashboard() {
 
   const nameParts = user.fullName.trim().split(/\s+/);
   const firstName = nameParts[0] || "there";
+  const hasUnlimited = Boolean(
+    user.unlimitedUntil && new Date(user.unlimitedUntil).getTime() > Date.now(),
+  );
   const initials = nameParts
     .slice(0, 2)
     .map((part) => part[0]?.toUpperCase())
@@ -109,7 +114,7 @@ export default function Dashboard() {
             className="flex shrink-0 items-center gap-1.5 rounded-full border border-cyan-400/50 bg-cyan-400/5 px-3 py-1.5 text-cyan-300 transition hover:bg-cyan-400/10"
           >
             <RiDiamondLine size={17} aria-hidden="true" />
-            <span className="text-sm font-bold">0</span>
+            <span className="text-sm font-bold">{user.creditBalance}</span>
           </Link>
         </section>
 
@@ -121,9 +126,19 @@ export default function Dashboard() {
               aria-hidden="true"
             />
             <div>
-              <h2 className="text-sm font-bold text-amber-200">Low balance</h2>
+              <h2 className="text-sm font-bold text-amber-200">
+                {hasUnlimited
+                  ? "Unlimited access active"
+                  : user.creditBalance > 0
+                    ? "Credits available"
+                    : "Low balance"}
+              </h2>
               <p className="text-[11px] text-amber-100/70 sm:text-xs">
-                Top up to unlock predictions.
+                {hasUnlimited
+                  ? `Available until ${new Date(user.unlimitedUntil!).toLocaleDateString("en-GH")}.`
+                  : user.creditBalance > 0
+                    ? `${user.creditBalance} credits ready for predictions.`
+                    : "Top up to unlock predictions."}
               </p>
             </div>
           </div>

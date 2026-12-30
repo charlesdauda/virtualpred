@@ -2,9 +2,13 @@ import cors from "cors";
 import cookieParser from "cookie-parser";
 import express from "express";
 import helmet from "helmet";
-import { allowedOrigins } from "./config/env.js";
 import { rateLimit } from "express-rate-limit";
+import { allowedOrigins } from "./config/env.js";
 import authRouter from "./routes/auth.js";
+import paymentRouter from "./routes/payments.js";
+import predictionRouter from "./routes/predictions.js";
+import adminAuthRouter from "./routes/adminAuth.js";
+import adminRouter from "./routes/admin.js";
 
 const app = express();
 
@@ -23,7 +27,7 @@ app.use(
   }),
 );
 
-app.use(express.json({ limit: "16kb" }));
+app.use(express.json({ limit: "8mb" }));
 app.use(cookieParser());
 
 app.get("/api/health", (_request, response) => {
@@ -35,10 +39,16 @@ const authLimiter = rateLimit({
   limit: 12,
   standardHeaders: "draft-8",
   legacyHeaders: false,
-  message: { error: "Too many attempts. Try again in a few minutes." },
+  message: {
+    error: "Too many attempts. Try again in a few minutes.",
+  },
 });
 
 app.use("/api/auth", authLimiter, authRouter);
+app.use("/api/payments", paymentRouter);
+app.use("/api/predictions", predictionRouter);
+app.use("/api/admin/auth", authLimiter, adminAuthRouter);
+app.use("/api/admin", adminRouter);
 
 app.use((error, _request, response, _next) => {
   console.error(error);

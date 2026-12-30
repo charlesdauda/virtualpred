@@ -1,4 +1,5 @@
-import { Link } from "react-router-dom";
+import { useEffect, useState } from "react";
+import { Link, useNavigate } from "react-router-dom";
 import {
   RiArrowLeftLine,
   RiArrowRightLine,
@@ -6,29 +7,71 @@ import {
   RiVipCrownLine,
 } from "@remixicon/react";
 import logo from "../assets/virtualpredlogo.png";
-
-const packages = [
-  {
-    name: "Starter",
-    credits: 3,
-    price: "GH₵150",
-    badge: "",
-  },
-  {
-    name: "Pro",
-    credits: 15,
-    price: "GH₵600",
-    badge: "Most popular",
-  },
-  {
-    name: "Elite",
-    credits: 30,
-    price: "GH₵1,200",
-    badge: "Best value",
-  },
-];
+import { getCurrentUser } from "../lib/api";
+import {
+  createPaymentOrder,
+  getPackages,
+  type PackageOption,
+} from "../lib/paymentApi";
 
 export default function Packages() {
+  const navigate = useNavigate();
+
+  const [packages, setPackages] = useState<PackageOption[]>([]);
+  const [creditBalance, setCreditBalance] = useState(0);
+  const [loading, setLoading] = useState(true);
+  const [buyingCode, setBuyingCode] = useState<string | null>(null);
+  const [error, setError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+
+    Promise.allSettled([getPackages(), getCurrentUser()]).then(
+      ([packageResult, userResult]) => {
+        if (!active) return;
+
+        if (packageResult.status === "fulfilled") {
+          setPackages(packageResult.value);
+        } else {
+          setError("Could not load packages. Make sure the backend is running.");
+        }
+
+        if (userResult.status === "fulfilled") {
+          setCreditBalance(userResult.value.creditBalance ?? 0);
+        }
+
+        setLoading(false);
+      },
+    );
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  async function buyPackage(packageCode: string) {
+    setError("");
+    setBuyingCode(packageCode);
+
+    try {
+      const payment = await createPaymentOrder(packageCode);
+      navigate(`/checkout/${payment.id}`);
+    } catch (buyError) {
+      const message =
+        buyError instanceof Error
+          ? buyError.message
+          : "Could not start checkout.";
+
+      if (/sign in|session/i.test(message)) {
+        navigate("/signin", { state: { from: "/packages" } });
+      } else {
+        setError(message);
+      }
+    } finally {
+      setBuyingCode(null);
+    }
+  }
+
   return (
     <main className="min-h-dvh bg-bg text-text">
       <header className="sticky top-0 z-30 border-b border-line bg-bg">
@@ -41,10 +84,13 @@ export default function Packages() {
             <RiArrowLeftLine size={19} aria-hidden="true" />
           </Link>
 
-          <Link to="/dashboard" aria-label="VirtualPred home" className="flex-1">
+          <Link
+            to="/dashboard"
+            aria-label="VirtualPred home"
+            className="flex-1"
+          >
             <img src={logo} alt="VirtualPred" className="h-9 w-auto" />
           </Link>
-
         </nav>
       </header>
 
@@ -55,44 +101,63 @@ export default function Packages() {
               Prediction Packages
             </h1>
             <p className="mt-2 max-w-xl leading-6 text-muted">
-              Registration is free. Buy a package to get credits—each package
-              sets how many games are predicted from your screenshot.
+              Choose a package to add credits or unlock unlimited predictions.
             </p>
           </div>
 
           <span className="flex shrink-0 items-center gap-2 rounded-full border border-cyan-400/50 bg-cyan-400/5 px-3 py-1.5 text-cyan-300">
             <RiDiamondLine size={18} aria-hidden="true" />
-            <span className="text-sm font-bold">0</span>
+            <span className="text-sm font-bold">{creditBalance}</span>
           </span>
         </div>
 
         <div className="mt-5 flex items-center gap-2 rounded-2xl border border-amber-500/40 bg-amber-950/20 px-4 py-3 text-sm font-semibold text-amber-200">
           <span aria-hidden="true">⚠️</span>
-          You need at least 1 credit to unlock a prediction. Pick a package below.
+          Credits are added after an admin verifies your Telecel payment.
         </div>
 
-        <div className="mt-7 space-y-5">
-          {packages.map((item) => (
-            <PackageCard key={item.name} {...item} />
-          ))}
-        </div>
+        {error && (
+          <p
+            role="alert"
+            className="mt-4 rounded-xl border border-red-500/30 bg-red-950/20 px-4 py-3 text-sm text-red-200"
+          >
+            {error}
+          </p>
+        )}
+
+        {loading ? (
+          <p className="py-12 text-center text-muted">Loading packages…</p>
+        ) : (
+          <div className="mt-7 space-y-5">
+            {packages.map((item) => (
+              <PackageCard
+                key={item.code}
+                item={item}
+                pending={buyingCode === item.code}
+                disabled={buyingCode !== null}
+                onBuy={() => void buyPackage(item.code)}
+              />
+            ))}
+          </div>
+        )}
       </div>
     </main>
   );
 }
 
 function PackageCard({
-  name,
-  credits,
-  price,
-  badge,
+  item,
+  pending,
+  disabled,
+  onBuy,
 }: {
-  name: string;
-  credits: number;
-  price: string;
-  badge: string;
+  item: PackageOption;
+  pending: boolean;
+  disabled: boolean;
+  onBuy: () => void;
 }) {
-  const isFeatured = name === "Pro";
+  const isFeatured = item.code === "premium";
+  const quantity = item.accessDays > 0 ? "Unlimited" : String(item.credits);
 
   return (
     <article
@@ -102,45 +167,69 @@ function PackageCard({
           : "border-white/10 shadow-red/5"
       }`}
     >
-      {badge && (
+      {item.badge && (
         <span className="absolute left-1/2 top-0 -translate-x-1/2 -translate-y-1/2 rounded-full bg-green px-4 py-1 text-xs font-bold text-bg">
-          {badge}
+          {item.badge}
         </span>
       )}
 
       <div className="flex items-center gap-3">
-        <RiVipCrownLine size={24} className="text-amber-400" aria-hidden="true" />
+        <RiVipCrownLine
+          size={24}
+          className="text-amber-400"
+          aria-hidden="true"
+        />
         <h2 className="text-lg font-extrabold uppercase tracking-wide text-muted">
-          {name}
+          {item.name}
         </h2>
-        <RiDiamondLine size={28} className="ml-1 text-cyan-300" aria-hidden="true" />
-        <span className="text-4xl font-extrabold leading-none text-cyan-300">
-          {credits}
+        <RiDiamondLine
+          size={28}
+          className="ml-1 text-cyan-300"
+          aria-hidden="true"
+        />
+        <span className="text-3xl font-extrabold leading-none text-cyan-300">
+          {quantity}
         </span>
       </div>
 
       <p className="mt-4 text-lg text-muted">
-        {credits} credits · predicts 2 games
+        {item.accessDays > 0
+          ? `Unlimited predictions · ${item.accessDays} days`
+          : `${item.credits} credits · ${item.usage}`}
       </p>
 
       <ul className="mt-5 space-y-2 text-sm leading-6 text-muted">
-        <li>• {credits} credits added after payment approval</li>
         <li>
-          • Predicts <span className="font-bold text-green">2 games</span> from
-          each screenshot you upload
+          •{" "}
+          {item.accessDays > 0
+            ? `Unlimited predictions for ${item.accessDays} days after approval`
+            : `${item.credits} credits added after payment approval`}
         </li>
-        <li>• Mixed markets: GG/NG, overs &amp; unders, 1X2, double chance &amp; more</li>
+        <li>
+          •{" "}
+          {item.accessDays > 0
+            ? "No screenshot prediction limit during your active period"
+            : item.usage}
+        </li>
+        <li>
+          • Mixed markets: GG/NG, overs &amp; unders, 1X2, double chance &amp;
+          more
+        </li>
       </ul>
 
-      <p className="mt-auto pt-5 text-lg font-extrabold">{price}</p>
+      <p className="mt-auto pt-5 text-lg font-extrabold">
+        GH₵{item.amountGhs.toLocaleString("en-GH")}
+      </p>
 
       <button
         type="button"
-        className="mt-4 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-green px-5 py-3 font-extrabold text-bg transition hover:brightness-110"
+        disabled={disabled}
+        onClick={onBuy}
+        className="mt-4 inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-full bg-green px-5 py-3 font-extrabold text-bg transition hover:brightness-110 disabled:cursor-wait disabled:opacity-60"
       >
-        Buy
+        {pending ? "Preparing payment…" : "Buy"}
         <RiDiamondLine size={19} aria-hidden="true" />
-        {name}
+        {item.name}
         <RiArrowRightLine size={18} aria-hidden="true" />
       </button>
     </article>
