@@ -1,61 +1,81 @@
-function isValidOdds(value) {
-  return Number.isFinite(value) && value > 1;
-}
+import { randomInt } from "node:crypto";
 
-function impliedProbabilities(odds) {
-  const raw = {
-    home: 1 / odds.home,
-    draw: 1 / odds.draw,
-    away: 1 / odds.away,
+const OUTCOMES = ["home", "draw", "away"];
+
+function getProbabilities(odds) {
+  const values = {
+    home: Number(odds.home),
+    draw: Number(odds.draw),
+    away: Number(odds.away),
   };
 
-  const total = raw.home + raw.draw + raw.away;
+  if (OUTCOMES.some((outcome) => !Number.isFinite(values[outcome]) || values[outcome] <= 1)) {
+    return null;
+  }
+
+  const implied = {
+    home: 1 / values.home,
+    draw: 1 / values.draw,
+    away: 1 / values.away,
+  };
+
+  const total = implied.home + implied.draw + implied.away;
 
   return {
-    home: raw.home / total,
-    draw: raw.draw / total,
-    away: raw.away / total,
+    home: implied.home / total,
+    draw: implied.draw / total,
+    away: implied.away / total,
   };
 }
 
-export function predictInstantVirtualMatches(fixtures) {
-  const uniqueFixtures = new Map();
+function chooseWeightedOutcome(probabilities) {
+  const roll = randomInt(1_000_000) / 1_000_000;
+  let cumulative = 0;
 
-  for (const fixture of fixtures) {
-    if (
-      !fixture.homeTeam ||
-      !fixture.awayTeam ||
-      !isValidOdds(fixture.odds?.home) ||
-      !isValidOdds(fixture.odds?.draw) ||
-      !isValidOdds(fixture.odds?.away)
-    ) {
-      continue;
-    }
+  for (const outcome of OUTCOMES) {
+    cumulative += probabilities[outcome];
 
-    const key =
-      `${fixture.homeTeam.trim().toLowerCase()}-` +
-      `${fixture.awayTeam.trim().toLowerCase()}`;
-
-    if (!uniqueFixtures.has(key)) {
-      uniqueFixtures.set(key, fixture);
+    if (roll < cumulative) {
+      return outcome;
     }
   }
 
-  const candidates = [...uniqueFixtures.values()].map((fixture) => {
-    const probabilities = impliedProbabilities(fixture.odds);
+  return "away";
+}
 
-    const outcome = Object.entries(probabilities).sort(
-      ([, probabilityA], [, probabilityB]) => probabilityB - probabilityA,
-    )[0][0];
+export function predictInstantVirtualPicks(fixtures) {
+  const validFixtures = (fixtures ?? [])
+    .map((fixture) => ({
+      fixture,
+      probabilities: getProbabilities(fixture?.odds ?? {}),
+    }))
+    .filter(
+      ({ fixture, probabilities }) =>
+        fixture?.homeTeam &&
+        fixture?.awayTeam &&
+        probabilities,
+    );
+
+  if (validFixtures.length < 2) {
+    throw new Error("At least two readable fixtures are required.");
+  }
+
+  const pool = [...validFixtures];
+  const picks = [];
+
+  while (picks.length < 2) {
+    const index = randomInt(pool.length);
+    const [{ fixture, probabilities }] = pool.splice(index, 1);
+    const outcome = chooseWeightedOutcome(probabilities);
 
     const predictedTeam =
       outcome === "home"
         ? fixture.homeTeam
         : outcome === "away"
           ? fixture.awayTeam
-          : null;
+          : "Draw";
 
-    return {
+    picks.push({
       homeTeam: fixture.homeTeam,
       awayTeam: fixture.awayTeam,
       odds: fixture.odds,
@@ -67,19 +87,8 @@ export function predictInstantVirtualMatches(fixtures) {
       estimatedProbabilityPercent: Number(
         (probabilities[outcome] * 100).toFixed(1),
       ),
-    };
-  });
-
-  if (candidates.length < 4) {
-    throw new Error(
-      "Could not read four complete fixtures with 1X2 odds. Try a clearer screenshot.",
-    );
+    });
   }
 
-  return candidates
-    .sort(
-      (a, b) =>
-        b.estimatedProbabilityPercent - a.estimatedProbabilityPercent,
-    )
-    .slice(0, 4);
+  return picks;
 }

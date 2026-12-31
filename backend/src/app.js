@@ -9,6 +9,7 @@ import paymentRouter from "./routes/payments.js";
 import predictionRouter from "./routes/predictions.js";
 import adminAuthRouter from "./routes/adminAuth.js";
 import adminRouter from "./routes/admin.js";
+import efootballRouter from "./routes/efootball.js";
 
 const app = express();
 
@@ -39,15 +40,26 @@ const authLimiter = rateLimit({
   limit: 12,
   standardHeaders: "draft-8",
   legacyHeaders: false,
+  skipSuccessfulRequests: true,
   message: {
     error: "Too many attempts. Try again in a few minutes.",
   },
 });
 
-app.use("/api/auth", authLimiter, authRouter);
+app.use("/api/auth/login", authLimiter);
+app.use("/api/auth/signup", authLimiter);
+app.use("/api/auth/forgot-password", authLimiter);
+app.use("/api/auth/reset-password", authLimiter);
+
+app.use("/api/admin/auth/login", authLimiter);
+app.use("/api/admin/auth/forgot-password", authLimiter);
+app.use("/api/admin/auth/reset-password", authLimiter);
+
+app.use("/api/auth", authRouter);
 app.use("/api/payments", paymentRouter);
 app.use("/api/predictions", predictionRouter);
-app.use("/api/admin/auth", authLimiter, adminAuthRouter);
+app.use("/api/efootball", efootballRouter);
+app.use("/api/admin/auth", adminAuthRouter);
 app.use("/api/admin", adminRouter);
 
 app.use((error, _request, response, _next) => {

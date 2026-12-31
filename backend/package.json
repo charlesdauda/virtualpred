@@ -8,7 +8,8 @@
     "start": "node src/server.js",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
-    "admin:create": "node src/createAdmin.js"
+    "admin:create": "node src/createAdmin.js",
+    "admin:update": "node src/updateAdmin.js"
   },
   "keywords": [],
   "author": "",

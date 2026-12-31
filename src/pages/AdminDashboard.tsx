@@ -6,6 +6,7 @@ import {
   RiCloseLine,
   RiCoinsLine,
   RiDashboardLine,
+  RiGamepadLine,
   RiLogoutBoxRLine,
   RiRefreshLine,
   RiSearchLine,
@@ -19,16 +20,20 @@ import {
   getAdmin,
   getAdminCredits,
   getAdminCustomers,
+  getAdminEfootballRequests,
   getAdminOverview,
   getAdminPayment,
   getAdminPayments,
   getPaymentProof,
+  reviewAdminEfootballRequest,
   reviewPayment,
   type AdminAccount,
+  type AdminEfootballRequest,
   type AdminPayment,
+  type EfootballReviewBody,
 } from "../lib/adminApi";
 
-type Pane = "overview" | "payments" | "customers" | "credits";
+type Pane = "overview" | "payments" | "customers" | "credits" | "efootball";
 
 type PaymentRow = {
   id: string;
@@ -52,6 +57,7 @@ const navItems: Array<{
   { key: "payments", label: "Payments", icon: RiBarChartBoxLine },
   { key: "customers", label: "Customers", icon: RiUser3Line },
   { key: "credits", label: "Credit history", icon: RiCoinsLine },
+  { key: "efootball", label: "eFootball", icon: RiGamepadLine },
 ];
 
 export default function AdminDashboard() {
@@ -63,6 +69,10 @@ export default function AdminDashboard() {
   const [payments, setPayments] = useState<AdminPayment[]>([]);
   const [customers, setCustomers] = useState<Array<Record<string, unknown>>>([]);
   const [credits, setCredits] = useState<Array<Record<string, unknown>>>([]);
+  const [efootballRequests, setEfootballRequests] = useState<
+    AdminEfootballRequest[]
+  >([]);
+  const [efootballStatus, setEfootballStatus] = useState("pending");
   const [statusFilter, setStatusFilter] = useState("pending_review");
   const [search, setSearch] = useState("");
   const [selectedPayment, setSelectedPayment] = useState<AdminPayment | null>(
@@ -82,6 +92,7 @@ export default function AdminDashboard() {
         paymentsResult,
         customersResult,
         creditsResult,
+        efootballResult,
       ] = await Promise.all([
         getAdmin(),
         getAdminOverview(),
@@ -90,6 +101,9 @@ export default function AdminDashboard() {
         ),
         getAdminCustomers(search),
         getAdminCredits(),
+        getAdminEfootballRequests(
+          pane === "efootball" ? efootballStatus : "pending",
+        ),
       ]);
 
       setAdmin(adminResult.admin);
@@ -97,12 +111,13 @@ export default function AdminDashboard() {
       setPayments(paymentsResult.payments);
       setCustomers(customersResult.customers);
       setCredits(creditsResult.transactions);
+      setEfootballRequests(efootballResult.requests);
     } catch {
       navigate("/admin/login", { replace: true });
     } finally {
       setLoading(false);
     }
-  }, [navigate, pane, search, statusFilter]);
+  }, [navigate, pane, search, statusFilter, efootballStatus]);
 
   useEffect(() => {
     void refresh();
@@ -144,6 +159,14 @@ export default function AdminDashboard() {
           : "Could not review this payment.",
       );
     }
+  }
+
+  async function handleEfootballReview(
+    requestId: string,
+    body: EfootballReviewBody,
+  ) {
+    await reviewAdminEfootballRequest(requestId, body);
+    await refresh();
   }
 
   return (
@@ -253,6 +276,19 @@ export default function AdminDashboard() {
               </select>
             )}
 
+            {pane === "efootball" && (
+              <select
+                value={efootballStatus}
+                onChange={(event) => setEfootballStatus(event.target.value)}
+                className="min-h-10 rounded-xl border border-white/10 bg-[#0b0e0c] px-3 text-sm text-text outline-none focus:border-green"
+              >
+                <option value="pending">Pending requests</option>
+                <option value="fulfilled">Fulfilled</option>
+                <option value="rejected">Rejected</option>
+                <option value="all">All requests</option>
+              </select>
+            )}
+
             {pane === "customers" && (
               <label className="flex min-h-10 items-center gap-2 rounded-xl border border-white/10 bg-[#0b0e0c] px-3 text-muted focus-within:border-green">
                 <RiSearchLine size={17} aria-hidden="true" />
@@ -289,6 +325,13 @@ export default function AdminDashboard() {
                 <PaymentsPane payments={payments} onOpen={openPayment} />
               )}
 
+              {pane === "efootball" && (
+                <EfootballPane
+                  requests={efootballRequests}
+                  onReview={handleEfootballReview}
+                />
+              )}
+
               {pane === "customers" && (
                 <CustomersPane customers={customers} />
               )}
@@ -318,6 +361,7 @@ function paneTitle(pane: Pane) {
     payments: "Payments",
     customers: "Customers",
     credits: "Credit history",
+    efootball: "eFootball requests",
   }[pane];
 }
 
@@ -522,6 +566,210 @@ function PaymentsPane({
     <section className="rounded-2xl border border-white/10 bg-[#090c0a] p-4 sm:p-6">
       <PaymentsTable payments={payments} onOpen={onOpen} />
     </section>
+  );
+}
+
+function EfootballPane({
+  requests,
+  onReview,
+}: {
+  requests: AdminEfootballRequest[];
+  onReview: (id: string, body: EfootballReviewBody) => Promise<void>;
+}) {
+  if (requests.length === 0) {
+    return <EmptyPanel text="No eFootball requests in this view." />;
+  }
+
+  return (
+    <div className="space-y-3">
+      {requests.map((request) => (
+        <EfootballRequestCard
+          key={request.id}
+          request={request}
+          onReview={onReview}
+        />
+      ))}
+    </div>
+  );
+}
+
+function EfootballRequestCard({
+  request,
+  onReview,
+}: {
+  request: AdminEfootballRequest;
+  onReview: (id: string, body: EfootballReviewBody) => Promise<void>;
+}) {
+  const [bookingCode, setBookingCode] = useState("");
+  const [kickoffAt, setKickoffAt] = useState("");
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+
+  async function fulfill() {
+    if (!bookingCode.trim() || !kickoffAt) {
+      setError("Enter the booking code and kickoff time.");
+      return;
+    }
+
+    setBusy(true);
+    setError("");
+
+    try {
+      await onReview(request.id, {
+        decision: "fulfilled",
+        bookingCode: bookingCode.trim(),
+        kickoffAt: new Date(kickoffAt).toISOString(),
+        note: note.trim(),
+      });
+    } catch (reviewError) {
+      setError(
+        reviewError instanceof Error
+          ? reviewError.message
+          : "Could not fulfill this request.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function reject() {
+    if (!note.trim()) {
+      setError("Enter a reason so the customer knows why it was declined.");
+      return;
+    }
+
+    setBusy(true);
+    setError("");
+
+    try {
+      await onReview(request.id, {
+        decision: "rejected",
+        note: note.trim(),
+      });
+    } catch (reviewError) {
+      setError(
+        reviewError instanceof Error
+          ? reviewError.message
+          : "Could not reject this request.",
+      );
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <article className="rounded-2xl border border-white/10 bg-[#090c0a] p-4 sm:p-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="font-extrabold">{request.userName}</h2>
+          <p className="mt-1 text-xs text-muted">
+            {request.userEmail} · {request.userPhone}
+          </p>
+          <p className="mt-2 text-xs text-muted">
+            Requested{" "}
+            {new Date(request.createdAt).toLocaleString("en-GH", {
+              dateStyle: "medium",
+              timeStyle: "short",
+            })}
+            {" · "}
+            Fee: {request.creditsCharged} credits
+          </p>
+        </div>
+
+        <span className="rounded-full bg-amber-400/10 px-3 py-1 text-xs font-bold capitalize text-amber-300">
+          {request.status}
+        </span>
+      </div>
+
+      {request.status === "fulfilled" && (
+        <div className="mt-4 rounded-xl border border-green/20 bg-green/5 p-4 text-sm">
+          <p>
+            <strong>Booking code:</strong> {request.bookingCode}
+          </p>
+          {request.kickoffAt && (
+            <p className="mt-2 text-muted">
+              Kickoff:{" "}
+              {new Date(request.kickoffAt).toLocaleString("en-GH", {
+                dateStyle: "medium",
+                timeStyle: "short",
+              })}
+            </p>
+          )}
+        </div>
+      )}
+
+      {request.status === "rejected" && request.adminNote && (
+        <p className="mt-3 text-sm text-muted">
+          Decline reason: {request.adminNote}
+        </p>
+      )}
+
+      {request.status === "pending" && (
+        <>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2">
+            <label className="text-xs font-bold text-muted">
+              Booking code
+              <input
+                value={bookingCode}
+                onChange={(event) => setBookingCode(event.target.value)}
+                maxLength={200}
+                placeholder="Enter the code"
+                className="mt-1.5 min-h-11 w-full rounded-xl border border-white/10 bg-[#050706] px-3 text-sm text-text outline-none focus:border-green"
+              />
+            </label>
+
+            <label className="text-xs font-bold text-muted">
+              Kickoff time
+              <input
+                type="datetime-local"
+                value={kickoffAt}
+                onChange={(event) => setKickoffAt(event.target.value)}
+                className="mt-1.5 min-h-11 w-full rounded-xl border border-white/10 bg-[#050706] px-3 text-sm text-text outline-none focus:border-green"
+              />
+            </label>
+          </div>
+
+          <label className="mt-3 block text-xs font-bold text-muted">
+            Note
+            <textarea
+              rows={2}
+              maxLength={500}
+              value={note}
+              onChange={(event) => setNote(event.target.value)}
+              placeholder="Required if you reject the request"
+              className="mt-1.5 w-full resize-y rounded-xl border border-white/10 bg-[#050706] p-3 text-sm text-text outline-none focus:border-green"
+            />
+          </label>
+
+          {error && (
+            <p role="alert" className="mt-3 text-sm text-red-300">
+              {error}
+            </p>
+          )}
+
+          <div className="mt-4 flex flex-wrap justify-end gap-2">
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void reject()}
+              className="min-h-10 rounded-full border border-red-400/40 px-4 text-sm font-bold text-red-300 disabled:opacity-50"
+            >
+              Reject and refund
+            </button>
+
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => void fulfill()}
+              className="min-h-10 rounded-full bg-green px-4 text-sm font-extrabold text-bg disabled:opacity-50"
+            >
+              {busy ? "Saving…" : "Send booking code"}
+            </button>
+          </div>
+        </>
+      )}
+    </article>
   );
 }
 

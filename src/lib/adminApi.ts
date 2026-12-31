@@ -197,3 +197,45 @@ export async function getPaymentProof(paymentId: string) {
 
   return URL.createObjectURL(await response.blob());
 }
+
+export type AdminEfootballRequest = {
+  id: string;
+  status: "pending" | "fulfilled" | "rejected";
+  creditsCharged: number;
+  bookingCode: string | null;
+  kickoffAt: string | null;
+  adminNote: string | null;
+  createdAt: string;
+  userId: string;
+  userName: string;
+  userEmail: string;
+  userPhone: string;
+};
+
+export type EfootballReviewBody =
+  | {
+      decision: "fulfilled";
+      bookingCode: string;
+      kickoffAt: string;
+      note?: string;
+    }
+  | {
+      decision: "rejected";
+      note: string;
+    };
+
+export function getAdminEfootballRequests(status = "pending") {
+  return adminRequest<{ requests: AdminEfootballRequest[] }>(
+    `/api/admin/efootball/requests?status=${encodeURIComponent(status)}`,
+  );
+}
+
+export function reviewAdminEfootballRequest(
+  requestId: string,
+  body: EfootballReviewBody,
+) {
+  return adminRequest(`/api/admin/efootball/requests/${requestId}/review`, {
+    method: "PATCH",
+    body: JSON.stringify(body),
+  });
+}

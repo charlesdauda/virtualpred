@@ -32,9 +32,9 @@ export const packages = Object.freeze({
   unlimited: {
     code: "unlimited",
     name: "Unlimited",
-    credits: 0,
+    credits: 1_000_000,
     amountPesewas: 120_000,
-    usage: "Unlimited screenshot predictions for 30 days",
+    usage: "1,000,000 credits plus unlimited predictions for 30 days",
     accessDays: 30,
     badge: "Best value",
   },

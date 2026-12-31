@@ -8,9 +8,8 @@ import {
   RiShieldCheckLine,
 } from "@remixicon/react";
 import logo from "../assets/virtualpredlogo.png";
-import { getCurrentUser } from "../lib/api";
+import { authenticatedFetch, getCurrentUser } from "../lib/api";
 
-const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:4000";
 const PAYMENT_NUMBER = "0507903500";
 const PAYMENT_NAME = "ADJEI FOSTER";
 
@@ -61,9 +60,7 @@ export default function Checkout() {
 
       try {
         const [paymentResponse, user] = await Promise.all([
-          fetch(`${API_URL}/api/payments/${paymentId}`, {
-            credentials: "include",
-          }),
+          authenticatedFetch(`/api/payments/${paymentId}`),
           getCurrentUser(),
         ]);
 
@@ -125,11 +122,10 @@ export default function Checkout() {
         proofDataUrl = await readFileAsDataUrl(proof);
       }
 
-      const response = await fetch(
-        `${API_URL}/api/payments/${paymentId}/submit`,
+      const response = await authenticatedFetch(
+        `/api/payments/${paymentId}/submit`,
         {
           method: "POST",
-          credentials: "include",
           headers: {
             "Content-Type": "application/json",
           },

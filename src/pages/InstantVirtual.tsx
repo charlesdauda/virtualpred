@@ -7,7 +7,8 @@ import {
   RiFootballLine,
 } from "@remixicon/react";
 import { Link, useNavigate } from "react-router-dom";
-import { getCurrentUser } from "../lib/api";
+import { getCachedCurrentUser, getCurrentUser } from "../lib/api";
+import { formatCredits } from "../lib/formatCredits";
 import {
   getMyInstantVirtualPredictions,
   requestInstantVirtualPrediction,
@@ -32,7 +33,7 @@ export default function InstantVirtual() {
   const navigate = useNavigate();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const [user, setUser] = useState<User | null>(null);
+  const [user, setUser] = useState<User | null>(() => getCachedCurrentUser());
   const [file, setFile] = useState<File | null>(null);
   const [previewUrl, setPreviewUrl] = useState("");
   const [predictions, setPredictions] = useState<
@@ -41,7 +42,7 @@ export default function InstantVirtual() {
   const [historyError, setHistoryError] = useState("");
   const [error, setError] = useState("");
   const [submitting, setSubmitting] = useState(false);
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => !getCachedCurrentUser());
 
   useEffect(() => {
     let active = true;
@@ -188,7 +189,9 @@ export default function InstantVirtual() {
             className="flex items-center gap-1.5 rounded-full border border-cyan-400/40 bg-cyan-400/5 px-3 py-2 text-cyan-300 transition hover:bg-cyan-400/10"
           >
             <RiDiamondLine size={17} aria-hidden="true" />
-            <span className="text-sm font-bold">{user.creditBalance}</span>
+            <span className="text-sm font-bold">
+              {formatCredits(user.creditBalance)}
+            </span>
           </Link>
         </nav>
       </header>
@@ -324,7 +327,7 @@ export default function InstantVirtual() {
             ) : (
               <>
                 <RiFootballLine size={19} aria-hidden="true" />
-                Get 4 picks
+                Get 2 picks
                 {!hasUnlimited && (
                   <>
                     <span>·</span>
@@ -337,7 +340,7 @@ export default function InstantVirtual() {
           </button>
 
           <p className="mt-3 text-center text-xs text-muted">
-            Picks are odds-based estimates, not guaranteed match results.
+            Two randomized picks. Odds influence the selection; outcomes aren’t guaranteed.
           </p>
         </section>
 
@@ -363,7 +366,7 @@ export default function InstantVirtual() {
                 >
                   <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
                     <h3 className="text-sm font-bold">
-                      Four match picks
+                      Two match picks
                     </h3>
                     <time className="text-xs text-muted">
                       {new Date(prediction.createdAt).toLocaleString("en-GH", {
@@ -402,7 +405,7 @@ export default function InstantVirtual() {
                           {pick.pickLabel}
                         </p>
                         <p className="mt-1 text-xs text-muted">
-                          Estimated probability:{" "}
+                          Odds-implied chance:{" "}
                           {pick.estimatedProbabilityPercent}%
                         </p>
                       </div>

@@ -10,7 +10,7 @@ import {
 import { authenticate } from "../middleware/authenticate.js";
 import { readScreenshotText } from "../lib/screenshotOcr.js";
 import { parseInstantVirtualFixtures } from "../lib/instantVirtualParser.js";
-import { predictInstantVirtualMatches } from "../lib/instantVirtualPredictor.js";
+import { predictInstantVirtualPicks } from "../lib/instantVirtualPredictor.js";
 import { packages } from "../lib/packages.js";
 
 const router = Router();
@@ -129,20 +129,18 @@ router.post("/instant-virtual", authenticate, async (request, response, next) =>
 
     try {
       const ocrResult = await readScreenshotText(imageBuffer);
-      console.log(
-        "[instant-virtual] row OCR:",
-        ocrResult.rowReads?.map((row) => row.text),
-      );
-      console.log("[instant-virtual] OCR word count:", ocrResult.words?.length ?? "missing");
-      console.log("[instant-virtual] OCR text:\n", ocrResult.text);
 
       const fixtures = parseInstantVirtualFixtures(ocrResult);
-      console.log("[instant-virtual] parsed fixtures:", JSON.stringify(fixtures, null, 2));
-      picks = predictInstantVirtualMatches(fixtures);
+      if (fixtures.length < 2) {
+        return response.status(422).json({
+          message: "We couldn't read two complete fixtures and their 1X2 odds.",
+        });
+      }
+
+      picks = predictInstantVirtualPicks(fixtures);
     } catch {
       return response.status(422).json({
-        error:
-          "We couldn't read four complete fixtures and their 1X2 odds. Try a clearer screenshot.",
+        error: "We couldn't read two complete fixtures and their 1X2 odds.",
       });
     }
 

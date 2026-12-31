@@ -8,6 +8,7 @@ import {
 } from "@remixicon/react";
 import logo from "../assets/virtualpredlogo.png";
 import { getCurrentUser } from "../lib/api";
+import { formatCredits } from "../lib/formatCredits";
 import {
   createPaymentOrder,
   getPackages,
@@ -107,7 +108,9 @@ export default function Packages() {
 
           <span className="flex shrink-0 items-center gap-2 rounded-full border border-cyan-400/50 bg-cyan-400/5 px-3 py-1.5 text-cyan-300">
             <RiDiamondLine size={18} aria-hidden="true" />
-            <span className="text-sm font-bold">{creditBalance}</span>
+            <span className="text-sm font-bold">
+              {formatCredits(creditBalance)}
+            </span>
           </span>
         </div>
 

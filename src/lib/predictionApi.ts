@@ -1,4 +1,4 @@
-const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:4000";
+import { authenticatedFetch } from "./api";
 
 export type InstantVirtualPick = {
   homeTeam: string;
@@ -56,20 +56,24 @@ export async function requestInstantVirtualPrediction(
 ): Promise<InstantVirtualResponse> {
   const screenshotDataUrl = await fileToDataUrl(file);
 
-  const response = await fetch(`${API_URL}/api/predictions/instant-virtual`, {
-    method: "POST",
-    credentials: "include",
-    headers: {
-      "Content-Type": "application/json",
+  const response = await authenticatedFetch(
+    "/api/predictions/instant-virtual",
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ screenshotDataUrl }),
     },
-    body: JSON.stringify({ screenshotDataUrl }),
-  });
+  );
 
   const data = await response.json().catch(() => ({}));
 
   if (!response.ok) {
     throw new Error(
-      data.error ?? "Could not create a prediction. Please try again.",
+      data.error ??
+        data.message ??
+        "Could not create a prediction. Please try again.",
     );
   }
 
@@ -79,9 +83,7 @@ export async function requestInstantVirtualPrediction(
 export async function getMyInstantVirtualPredictions(): Promise<
   SavedInstantVirtualPrediction[]
 > {
-  const response = await fetch(`${API_URL}/api/predictions/mine`, {
-    credentials: "include",
-  });
+  const response = await authenticatedFetch("/api/predictions/mine");
 
   const data = await response.json().catch(() => ({}));
 

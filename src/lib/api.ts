@@ -1,5 +1,29 @@
 const API_URL = import.meta.env.VITE_API_URL ?? "http://localhost:4000";
 
+export async function authenticatedFetch(
+  path: string,
+  options: RequestInit = {},
+) {
+  const sendRequest = () =>
+    fetch(`${API_URL}${path}`, {
+      ...options,
+      credentials: "include",
+    });
+
+  const response = await sendRequest();
+
+  if (response.status !== 401) return response;
+
+  const refreshResponse = await fetch(`${API_URL}/api/auth/refresh`, {
+    method: "POST",
+    credentials: "include",
+  });
+
+  if (!refreshResponse.ok) return response;
+
+  return sendRequest();
+}
+
 type AuthResponse = {
   user: {
     id: string;
@@ -10,6 +34,35 @@ type AuthResponse = {
     unlimitedUntil: string | null;
   };
 };
+
+export type CurrentUser = AuthResponse["user"];
+
+const CURRENT_USER_CACHE_KEY = "vp_current_user";
+
+function cacheCurrentUser(user: CurrentUser) {
+  try {
+    sessionStorage.setItem(CURRENT_USER_CACHE_KEY, JSON.stringify(user));
+  } catch {
+    // The dashboard can still load the account from the API.
+  }
+}
+
+export function getCachedCurrentUser(): CurrentUser | null {
+  try {
+    const cached = sessionStorage.getItem(CURRENT_USER_CACHE_KEY);
+    return cached ? (JSON.parse(cached) as CurrentUser) : null;
+  } catch {
+    return null;
+  }
+}
+
+function clearCachedCurrentUser() {
+  try {
+    sessionStorage.removeItem(CURRENT_USER_CACHE_KEY);
+  } catch {
+    // Ignore unavailable browser storage.
+  }
+}
 
 async function postAuth(
   route: string,
@@ -30,7 +83,9 @@ async function postAuth(
     throw new Error(data.error ?? "Something went wrong. Please try again.");
   }
 
-  return data as AuthResponse;
+  const result = data as AuthResponse;
+  cacheCurrentUser(result.user);
+  return result;
 }
 
 type MessageResponse = {
@@ -92,6 +147,7 @@ export async function getCurrentUser() {
     });
 
     if (!refreshResponse.ok) {
+      clearCachedCurrentUser();
       throw new Error("Please sign in again.");
     }
 
@@ -101,16 +157,23 @@ export async function getCurrentUser() {
   }
 
   if (!response.ok) {
+    clearCachedCurrentUser();
     throw new Error("Could not load your account.");
   }
 
   const result = await response.json();
-  return result.user as AuthResponse["user"];
+  const user = result.user as CurrentUser;
+  cacheCurrentUser(user);
+  return user;
 }
 
 export async function logout() {
-  await fetch(`${API_URL}/api/auth/logout`, {
-    method: "POST",
-    credentials: "include",
-  });
+  try {
+    await fetch(`${API_URL}/api/auth/logout`, {
+      method: "POST",
+      credentials: "include",
+    });
+  } finally {
+    clearCachedCurrentUser();
+  }
 }

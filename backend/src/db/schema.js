@@ -212,6 +212,33 @@ export const predictions = pgTable(
   }),
 );
 
+export const spinBottlePredictions = pgTable(
+  "spin_bottle_predictions",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+
+    outcome: varchar("outcome", { length: 4 }).notNull(),
+
+    creditsCharged: integer("credits_charged")
+      .notNull()
+      .default(50),
+
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => ({
+    userCreatedIndex: index("spin_bottle_predictions_user_created_idx").on(
+      table.userId,
+      table.createdAt,
+    ),
+  }),
+);
+
 export const sessions = pgTable(
   "sessions",
   {
@@ -276,5 +303,49 @@ export const adminPasswordResets = pgTable(
       "admin_password_resets_token_hash_unique",
     ).on(table.tokenHash),
     adminIndex: index("admin_password_resets_admin_id_idx").on(table.adminId),
+  }),
+);
+
+export const efootballRequests = pgTable(
+  "efootball_requests",
+  {
+    id: uuid("id").defaultRandom().primaryKey(),
+
+    userId: uuid("user_id")
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+
+    status: varchar("status", { length: 20 })
+      .notNull()
+      .default("pending"),
+
+    creditsCharged: integer("credits_charged")
+      .notNull()
+      .default(10),
+
+    bookingCode: text("booking_code"),
+    kickoffAt: timestamp("kickoff_at", { withTimezone: true }),
+    adminNote: text("admin_note"),
+
+    reviewedBy: uuid("reviewed_by").references(() => admins.id, {
+      onDelete: "set null",
+    }),
+
+    fulfilledAt: timestamp("fulfilled_at", { withTimezone: true }),
+
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (table) => ({
+    userIdIndex: index("efootball_requests_user_id_idx").on(table.userId),
+    statusIndex: index("efootball_requests_status_idx").on(table.status),
+    createdAtIndex: index("efootball_requests_created_at_idx").on(
+      table.createdAt,
+    ),
   }),
 );

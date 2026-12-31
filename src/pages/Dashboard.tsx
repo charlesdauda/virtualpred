@@ -11,7 +11,8 @@ import logo from "../assets/virtualpredlogo.png";
 import aviatorImage from "../assets/aviator.png";
 import spinBottleImage from "../assets/spin-bottle.png";
 import Footer from "../components/Footer";
-import { getCurrentUser, logout } from "../lib/api";
+import { formatCredits } from "../lib/formatCredits";
+import { getCachedCurrentUser, getCurrentUser, logout } from "../lib/api";
 
 type User = {
   id: string;
@@ -24,8 +25,8 @@ type User = {
 
 export default function Dashboard() {
   const navigate = useNavigate();
-  const [user, setUser] = useState<User | null>(null);
-  const [loading, setLoading] = useState(true);
+  const [user, setUser] = useState<User | null>(() => getCachedCurrentUser());
+  const [loading, setLoading] = useState(() => !getCachedCurrentUser());
 
   useEffect(() => {
     let active = true;
@@ -114,7 +115,9 @@ export default function Dashboard() {
             className="flex shrink-0 items-center gap-1.5 rounded-full border border-cyan-400/50 bg-cyan-400/5 px-3 py-1.5 text-cyan-300 transition hover:bg-cyan-400/10"
           >
             <RiDiamondLine size={17} aria-hidden="true" />
-            <span className="text-sm font-bold">{user.creditBalance}</span>
+            <span className="text-sm font-bold">
+              {formatCredits(user.creditBalance)}
+            </span>
           </Link>
         </section>
 

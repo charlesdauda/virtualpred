@@ -199,6 +199,7 @@ export async function readScreenshotText(imageBuffer) {
       );
 
       rowReads.push({
+        sourceY: centerY,
         text: String(rowResult.data.text ?? "").trim(),
         confidence: rowResult.data.confidence,
         imageWidth: rowInfo.width,

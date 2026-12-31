@@ -5,6 +5,7 @@ import { db } from "../db/index.js";
 import {
   admins,
   creditTransactions,
+  efootballRequests,
   payments,
   users,
 } from "../db/schema.js";
@@ -15,6 +16,13 @@ const router = Router();
 
 const reviewSchema = z.object({
   decision: z.enum(["approved", "rejected"]),
+  note: z.string().trim().max(500).optional().default(""),
+});
+
+const efootballReviewSchema = z.object({
+  decision: z.enum(["fulfilled", "rejected"]),
+  bookingCode: z.string().trim().max(200).optional().default(""),
+  kickoffAt: z.string().trim().optional().default(""),
   note: z.string().trim().max(500).optional().default(""),
 });
 
@@ -301,25 +309,18 @@ router.patch("/payments/:id/review", async (request, response, next) => {
           unlimitedUntil = new Date(
             startTime + payment.accessDays * 24 * 60 * 60 * 1000,
           );
-
-          await tx
-            .update(users)
-            .set({
-              unlimitedUntil,
-              updatedAt: new Date(),
-            })
-            .where(eq(users.id, user.id));
-        } else {
-          creditBalance = user.creditBalance + payment.credits;
-
-          await tx
-            .update(users)
-            .set({
-              creditBalance,
-              updatedAt: new Date(),
-            })
-            .where(eq(users.id, user.id));
         }
+
+        creditBalance = user.creditBalance + payment.credits;
+
+        await tx
+          .update(users)
+          .set({
+            creditBalance,
+            unlimitedUntil,
+            updatedAt: new Date(),
+          })
+          .where(eq(users.id, user.id));
 
         await tx.insert(creditTransactions).values({
           userId: user.id,
@@ -333,7 +334,10 @@ router.patch("/payments/:id/review", async (request, response, next) => {
           balanceAfter: creditBalance,
           unlimitedUntil:
             payment.accessDays > 0 ? unlimitedUntil : null,
-          note: `${payment.packageName} package approved`,
+          note:
+            payment.accessDays > 0
+              ? `${payment.packageName}: ${payment.credits.toLocaleString()} credits and ${payment.accessDays} days Unlimited`
+              : `${payment.packageName} package approved`,
         });
       }
 
@@ -376,6 +380,152 @@ router.patch("/payments/:id/review", async (request, response, next) => {
     return next(error);
   }
 });
+
+router.get("/efootball/requests", async (request, response, next) => {
+  const status =
+    typeof request.query.status === "string" ? request.query.status : "all";
+
+  if (!["all", "pending", "fulfilled", "rejected"].includes(status)) {
+    return response.status(400).json({ error: "Invalid request status." });
+  }
+
+  try {
+    const requests = await db
+      .select({
+        id: efootballRequests.id,
+        status: efootballRequests.status,
+        creditsCharged: efootballRequests.creditsCharged,
+        bookingCode: efootballRequests.bookingCode,
+        kickoffAt: efootballRequests.kickoffAt,
+        adminNote: efootballRequests.adminNote,
+        createdAt: efootballRequests.createdAt,
+        userId: users.id,
+        userName: users.fullName,
+        userEmail: users.email,
+        userPhone: users.phone,
+      })
+      .from(efootballRequests)
+      .innerJoin(users, eq(efootballRequests.userId, users.id))
+      .where(
+        status === "all" ? undefined : eq(efootballRequests.status, status),
+      )
+      .orderBy(desc(efootballRequests.createdAt))
+      .limit(100);
+
+    return response.json({ requests });
+  } catch (error) {
+    return next(error);
+  }
+});
+
+router.patch(
+  "/efootball/requests/:id/review",
+  async (request, response, next) => {
+    const parsed = efootballReviewSchema.safeParse(request.body);
+
+    if (!parsed.success) {
+      return response.status(400).json({
+        error: "Enter valid booking request details.",
+      });
+    }
+
+    let kickoffAt = null;
+
+    if (parsed.data.decision === "fulfilled") {
+      kickoffAt = new Date(parsed.data.kickoffAt);
+
+      if (
+        !parsed.data.bookingCode ||
+        !parsed.data.kickoffAt ||
+        Number.isNaN(kickoffAt.getTime())
+      ) {
+        return response.status(400).json({
+          error: "Enter the booking code and a valid kickoff date and time.",
+        });
+      }
+    }
+
+    if (parsed.data.decision === "rejected" && !parsed.data.note) {
+      return response.status(400).json({
+        error: "Add a reason before rejecting this request.",
+      });
+    }
+
+    try {
+      const result = await db.transaction(async (tx) => {
+        const now = new Date();
+
+        const [bookingRequest] = await tx
+          .update(efootballRequests)
+          .set({
+            status: parsed.data.decision,
+            bookingCode:
+              parsed.data.decision === "fulfilled"
+                ? parsed.data.bookingCode
+                : null,
+            kickoffAt:
+              parsed.data.decision === "fulfilled" ? kickoffAt : null,
+            adminNote: parsed.data.note || null,
+            reviewedBy: request.admin.id,
+            fulfilledAt:
+              parsed.data.decision === "fulfilled" ? now : null,
+            updatedAt: now,
+          })
+          .where(
+            and(
+              eq(efootballRequests.id, request.params.id),
+              eq(efootballRequests.status, "pending"),
+            ),
+          )
+          .returning();
+
+        if (!bookingRequest) return null;
+
+        let creditBalance = null;
+
+        if (parsed.data.decision === "rejected") {
+          const [refundedAccount] = await tx
+            .update(users)
+            .set({
+              creditBalance: sql`
+                ${users.creditBalance} + ${bookingRequest.creditsCharged}
+              `,
+              updatedAt: now,
+            })
+            .where(eq(users.id, bookingRequest.userId))
+            .returning({ creditBalance: users.creditBalance });
+
+          if (!refundedAccount) {
+            throw new Error("The customer account was not found.");
+          }
+
+          creditBalance = refundedAccount.creditBalance;
+
+          await tx.insert(creditTransactions).values({
+            userId: bookingRequest.userId,
+            adminId: request.admin.id,
+            kind: "efootball_refund",
+            amount: bookingRequest.creditsCharged,
+            balanceAfter: creditBalance,
+            note: "Refund for rejected eFootball booking code request",
+          });
+        }
+
+        return { bookingRequest, creditBalance };
+      });
+
+      if (!result) {
+        return response.status(409).json({
+          error: "This request was already reviewed or does not exist.",
+        });
+      }
+
+      return response.json(result);
+    } catch (error) {
+      return next(error);
+    }
+  },
+);
 
 router.get("/customers", async (request, response, next) => {
   const search =
